@@ -22,6 +22,49 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Aurelia Vale hand-in metadata, kept beside the entrypoint so a local run
+// can say exactly which build it is about to package.
+const ENTRY = {
+  title: 'Aurelia Vale',
+  genre: 'open-world exploration',
+  regions: ['harbour', 'old-town', 'pine-ridge', 'salt-flats', 'observatory'],
+  questStages: 7,
+  screenshotNames: ['1-start.jpg', '2-drive.jpg', '3-map.jpg', '4-night.jpg'],
+} as const;
+
+function countTreeFiles(root: string): number {
+  let total = 0;
+  const pending = [root];
+  while (pending.length > 0) {
+    const dir = pending.pop()!;
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      if (item.isDirectory()) pending.push(join(dir, item.name));
+      else if (item.isFile()) total += 1;
+    }
+  }
+  return total;
+}
+
+function preflightEntry(): string[] {
+  const problems: string[] = [];
+  if (!existsSync(join(here, 'game', 'index.html'))) problems.push('game/index.html is missing');
+  for (const shot of ENTRY.screenshotNames) {
+    if (!existsSync(join(here, 'screenshots', shot))) problems.push(`screenshots/${shot} is missing`);
+  }
+  return problems;
+}
+
+const preflightProblems = preflightEntry();
+if (preflightProblems.length > 0) {
+  for (const problem of preflightProblems) console.error(`aurelia-vale: ${problem}`);
+  process.exit(1);
+}
+console.log(
+  `aurelia-vale: packaging "${ENTRY.title}" (${ENTRY.genre}), ` +
+    `${ENTRY.regions.length} regions, ${ENTRY.questStages} quest stages, ` +
+    `${countTreeFiles(join(here, 'game'))} game files, ${ENTRY.screenshotNames.length} screenshots`,
+);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
